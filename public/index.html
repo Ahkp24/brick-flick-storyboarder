@@ -279,7 +279,7 @@
     /* Exhibition gallery grid */
     .gallery-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(3, min(0, 1fr));
       gap: 48px 34px;
     }
     @media (max-width: 1024px) {
@@ -479,7 +479,6 @@
         id="promptInput"
         class="prompt-input"
         type="text"
-        maxlength="500"
         placeholder="Describe your brick-flick in one line..."
         aria-label="Story prompt"
         autocomplete="off"
