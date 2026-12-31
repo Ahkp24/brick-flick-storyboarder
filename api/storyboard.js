@@ -102,9 +102,6 @@ module.exports = async function handler(req, res) {
   if (!rawPrompt) {
     return res.status(400).json({ error: "Please provide a non-empty story prompt." });
   }
-  if (rawPrompt.length > 500) {
-    return res.status(400).json({ error: "Prompt must be 500 characters or fewer." });
-  }
 
   const parsedPanels = Math.floor(Number(body.panels));
   const panelCount = Number.isFinite(parsedPanels)
