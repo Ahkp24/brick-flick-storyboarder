@@ -63,18 +63,18 @@ module.exports = async function handler(req, res) {
   const genre = ALLOWED_GENRES.includes(rawGenre) ? rawGenre : "none";
 
   const instruction = [
-    `You are a cinematographer creating an editorial stop-motion LEGO storyboard (${fps} fps target).`,
+    `You are a cinematographer creating a dramatic stop-motion LEGO storyboard (${fps} fps target).`,
     `Create EXACTLY ${panelCount} sequential panels for: "${rawPrompt}"`,
     `Return ONLY a JSON array of ${panelCount} objects with:`,
     `- "number": 1 to ${panelCount}`,
     `- "caption": concise 1-sentence museum caption (exact action + camera angle).`,
-    `- "svg": minimal editorial SVG string with viewBox="0 0 320 180" (no <script>, <style>, external links, or text labels).`,
-    `Visual rules:`,
+    `- "svg": crisp editorial SVG string with viewBox="0 0 320 180" (no <script>, <style>, external links, or text labels).`,
+    `Composition rules (aim for 10 to 18 clean elements per SVG, under 1800 chars):`,
     `- Palette/lighting tint strictly: ${GENRE_PALETTES[genre]}.`,
-    `- Vary framing, pose, and lighting cone across every beat (wide, medium, close-up, macro prop, OTS, low/high angle, Dutch tilt, silhouette).`,
-    `- Use clean blocky minifigure silhouettes matching actor count plus simple prompt-specific props and setting geometry.`,
-    `- Keep each SVG ultra-concise (5 to 9 crisp geometric shapes, under 900 chars) so all panels generate fast.`
+    `- Build 3 depth layers in EVERY frame: (1) architectural/environment background (horizon, arches, skyline, trunks, ribs, ledges), (2) expressive LEGO minifig silhouettes (distinct head/stud, angled arms & legs in real action poses, hair/helmet/cape) plus recognizable prompt props using <path>/<polygon>, (3) translucent directional lighting cone + matching cast ground shadow.`,
+    `- Vary framing boldly across beats (extreme wide, low-angle hero, close-up, macro prop, over-the-shoulder, Dutch tilt, backlit silhouette, dynamic diagonal action, high-angle aftermath).`
   ].join("\n");
+
 
   const primary = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
   const modelsToTry = Array.from(new Set([primary, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"]));
@@ -93,7 +93,7 @@ module.exports = async function handler(req, res) {
           contents: [{ role: "user", parts: [{ text: instruction }] }],
           generationConfig: {
             responseMimeType: "application/json",
-            thinkingConfig: { thinkingLevel: "MINIMAL" }
+            thinkingConfig: { thinkingLevel: "LOW" }
           }
         })
       });
