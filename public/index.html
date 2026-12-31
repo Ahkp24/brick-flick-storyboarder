@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Brick-Flick AI Storyboarder</title>
+  <style>
+    :root {
+      --bg: #121316;
+      --surface: #17181d;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-focus: rgba(255, 255, 255, 0.28);
+      --text: #eceef2;
+      --text-secondary: #a1a6b3;
+      --text-muted: #6c7280;
+      --error: #fca5a5;
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+
+    .page {
+      width: 100%;
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 40px 28px 80px;
+    }
+
+    /* Ultra-Minimal Top Control Bar */
+    .control-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .prompt-input {
+      flex: 1 1 280px;
+      min-width: 0;
+      height: 42px;
+      padding: 0 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.16s ease, background-color 0.16s ease;
+    }
+    .prompt-input::placeholder { color: var(--text-muted); }
+    .prompt-input:hover { border-color: rgba(255, 255, 255, 0.16); }
+    .prompt-input:focus { border-color: var(--border-focus); background: #1b1d23; }
+
+    .minimal-select {
+      height: 42px;
+      padding: 0 28px 0 12px;
+      appearance: none;
+      -webkit-appearance: none;
+      background-color: var(--surface);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 24 24' fill='none' stroke='%238c92a1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 9px center;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.16s ease, color 0.16s ease;
+    }
+    .minimal-select:hover, .minimal-select:focus {
+      border-color: var(--border-focus);
+      color: var(--text);
+    }
+
+    .generate-btn {
+      height: 42px;
+      width: 44px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      background: var(--text);
+      color: #111216;
+      border: 1px solid var(--text);
+      border-radius: 6px;
+      cursor: pointer;
+      padding: 0;
+      transition: opacity 0.15s ease, transform 0.08s ease;
+    }
+    .generate-btn:hover:not(:disabled) { opacity: 0.88; }
+    .generate-btn:active:not(:disabled) { transform: translateY(1px); }
+    .generate-btn:disabled { opacity: 0.45; cursor: wait; }
+
+    /* Quiet Status Line */
+    .meta-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin: 14px 0 36px;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+    .meta-status {
+      min-height: 1.2em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .status-error { color: var(--error); font-family: var(--font-sans); font-size: 0.78rem; }
+    .status-loading { color: var(--text-secondary); font-family: var(--font-sans); font-size: 0.78rem; }
+
+    .print-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 4px;
+      display: inline-flex;
+      align-items: center;
+      border-radius: 4px;
+      transition: color 0.15s ease;
+    }
+    .print-btn:hover { color: var(--text); }
+
+    /* Museum Gallery Grid */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 44px 32px;
+    }
+    @media (max-width: 1024px) {
+      .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 24px; }
+      .page { padding: 28px 20px 64px; }
+    }
+    @media (max-width: 640px) {
+      .gallery-grid { grid-template-columns: 1fr; gap: 32px; }
+      .page { padding: 20px 16px 52px; }
+      .meta-line { margin-bottom: 24px; }
+    }
+
+    .plate {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin: 0;
+    }
+    .plate-frame {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+      transition: border-color 0.2s ease;
+    }
+    .plate:hover .plate-frame { border-color: rgba(255, 255, 255, 0.18); }
+    .plate-frame svg { width: 100%; height: 100%; display: block; }
+
+    .plate-frame.loading {
+      position: relative;
+      background: linear-gradient(90deg, #16171c 25%, #1e2027 50%, #16171c 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.6s infinite linear;
+    }
+    @keyframes shimmer {
+      from { background-position: 200% 0; }
+      to { background-position: -200% 0; }
+    }
+
+    .plate-caption {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 0.81rem;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      padding: 0 2px;
+    }
+    .shot-num {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      flex-shrink: 0;
+      user-select: none;
+    }
+    .caption-dash {
+      color: var(--text-muted);
+      flex-shrink: 0;
+      opacity: 0.55;
+      user-select: none;
+    }
+    .caption-text {
+      outline: none;
+      border-radius: 3px;
+      padding: 1px 3px;
+      margin: -1px -3px;
+      cursor: text;
+      flex: 1;
+      min-width: 40px;
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+    .caption-text:hover { color: var(--text); }
+    .caption-text:focus { background: rgba(255, 255, 255, 0.05); color: var(--text); }
+
+    /* Print Sheet */
+    .print-title { display: none; }
+    @media print {
+      @page { margin: 14mm; }
+      html, body { background: #fff !important; color: #111827 !important; }
+      .page { max-width: none !important; padding: 0 !important; }
+      .control-bar, .print-btn { display: none !important; }
+      .print-title { display: block !important; font-size: 13pt; font-weight: 600; margin: 0 0 4px; color: #111827; }
+      .meta-line { margin: 0 0 18px !important; padding-bottom: 10px; border-bottom: 1px solid #d1d5db; color: #4b5563 !important; }
+      .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 20px 18px !important; }
+      .plate { break-inside: avoid; page-break-inside: avoid; gap: 7px; }
+      .plate-frame { border: 1px solid #9ca3af !important; border-radius: 2px !important; }
+      .plate-caption { color: #1f2937 !important; font-size: 8.5pt !important; }
+      .shot-num, .caption-dash { color: #6b7280 !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <!-- Top Control Bar (Real Static HTML — never blank) -->
+    <header class="control-bar">
+      <input
+        id="promptInput"
+        class="prompt-input"
+        type="text"
+        maxlength="350"
+        placeholder="Describe your brick-flick in one line..."
+        aria-label="Story prompt"
+        autocomplete="off"
+      />
+      <select id="fpsSelect" class="minimal-select" aria-label="Frame rate">
+        <option value="12" selected>12 fps</option>
+        <option value="15">15 fps</option>
+        <option value="24">24 fps</option>
+      </select>
+      <select id="panelCountSelect" class="minimal-select" aria-label="Panel count">
+        <option value="8">8 panels</option>
+        <option value="9">9 panels</option>
+        <option value="10">10 panels</option>
+        <option value="11">11 panels</option>
+        <option value="12" selected>12 panels</option>
+        <option value="13">13 panels</option>
+        <option value="14">14 panels</option>
+        <option value="15">15 panels</option>
+      </select>
+      <select id="genreSelect" class="minimal-select" aria-label="Lighting mood">
+        <option value="none" selected>None</option>
+        <option value="action">Action</option>
+        <option value="comedy">Comedy</option>
+        <option value="noir">Noir</option>
+        <option value="scifi">Sci-Fi</option>
+        <option value="suspense">Suspense</option>
+      </select>
+      <button id="generateBtn" class="generate-btn" type="button" title="Generate storyboard" aria-label="Generate storyboard">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+          <polyline points="12 5 19 12 12 19"></polyline>
+        </svg>
+      </button>
+    </header>
+
+    <h1 class="print-title" id="printTitle">Brick-Flick Storyboard</h1>
+
+    <div class="meta-line">
+      <div class="meta-status">
+        <span id="metaLine">12 panels · ~18s · 216 frames at 12 fps</span>
+        <span id="statusText"></span>
+      </div>
+      <button id="printBtn" class="print-btn" type="button" title="Print shot sheet" aria-label="Print shot sheet">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="6 9 6 2 18 2 18 9"></polyline>
+          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+          <rect x="6" y="14" width="12" height="8"></rect>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Calm Static Starter Gallery (Visible Immediately Before JS Runs) -->
+    <main id="galleryGrid" class="gallery-grid" aria-label="Storyboard gallery">
+      <figure class="plate">
+        <div class="plate-frame">
+          <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+            <rect width="320" height="180" fill="#18191e"/>
+            <polygon points="120,0 200,0 264,180 56,180" fill="rgba(244,244,245,0.08)"/>
+            <rect x="0" y="122" width="320" height="58" fill="#131418"/>
+            <line x1="0" y1="122" x2="320" y2="122" stroke="rgba(255,255,255,0.12)" stroke-width="0.9"/>
+            <g transform="translate(160,136) scale(0.68)">
+              <rect x="-12" y="-31" width="10.5" height="30" rx="1" fill="#7c8290"/>
+              <rect x="1.5" y="-31" width="10.5" height="30" rx="1" fill="#7c8290"/>
+              <polygon points="-10,-66 10,-66 14,-34 -14,-34" fill="#c8ccd4"/>
+              <rect x="-10" y="-88" width="20" height="19" rx="4.5" fill="#e5e7ec"/>
+              <rect x="-4.5" y="-93" width="9" height="5" rx="1" fill="#e5e7ec"/>
+            </g>
+          </svg>
+        </div>
+        <figcaption class="plate-caption"><span class="shot-num">01</span><span class="caption-dash">—</span><span class="caption-text" contenteditable="true" spellcheck="false">Describe any stop-motion idea above to compose a custom shot sequence.</span></figcaption>
+      </figure>
+      <figure class="plate">
+        <div class="plate-frame">
+          <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+            <rect width="320" height="180" fill="#18191e"/>
+            <polygon points="0,12 0,68 250,180 110,180" fill="rgba(244,244,245,0.08)"/>
+            <rect x="0" y="128" width="320" height="52" fill="#131418"/>
+            <line x1="0" y1="128" x2="320" y2="128" stroke="rgba(255,255,255,0.12)" stroke-width="0.9"/>
+            <rect x="206" y="96" width="36" height="32" rx="2" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+            <g transform="translate(106,154) scale(0.95)">
+              <rect x="-12" y="-31" width="10.5" height="30" rx="1" fill="#7c8290"/>
+              <rect x="1.5" y="-31" width="10.5" height="30" rx="1" fill="#7c8290"/>
+              <polygon points="-10,-66 10,-66 14,-34 -14,-34" fill="#c8ccd4"/>
+              <rect x="-10" y="-88" width="20" height="19" rx="4.5" fill="#e5e7ec"/>
+              <rect x="-4.5" y="-93" width="9" height="5" rx="1" fill="#e5e7ec"/>
+            </g>
+          </svg>
+        </div>
+        <figcaption class="plate-caption"><span class="shot-num">02</span><span class="caption-dash">—</span><span class="caption-text" contenteditable="true" spellcheck="false">Every frame is drawn to match your characters, setting, props, and camera angles.</span></figcaption>
+      </figure>
+      <figure class="plate">
+        <div class="plate-frame">
+          <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+            <rect width="320" height="180" fill="#18191e"/>
+            <polygon points="320,10 320,66 200,180 70,180" fill="rgba(244,244,245,0.08)"/>
+            <rect x="0" y="124" width="320" height="56" fill="#131418"/>
+            <line x1="0" y1="124" x2="320" y2="124" stroke="rgba(255,255,255,0.12)" stroke-width="0.9"/>
+            <polygon points="160,64 182,92 160,120 138,92" fill="rgba(244,244,245,0.18)" stroke="rgba(244,244,245,0.4)" stroke-width="1"/>
+          </svg>
+        </div>
+        <figcaption class="plate-caption"><span class="shot-num">03</span><span class="caption-dash">—</span><span class="caption-text" contenteditable="true" spellcheck="false">Pick 8 to 15 panels and 12, 15, or 24 fps, then click any caption to refine it.</span></figcaption>
+      </figure>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const DRAFT_STORAGE = "bf_ai_vercel_draft_v1";
+      const ALLOWED_GENRES = ["none", "action", "comedy", "noir", "scifi", "suspense"];
+
+      const state = {
+        prompt: "",
+        fps: 12,
+        panelCount: 12,
+        genre: "none",
+        panels: [],
+        busy: false
+      };
+
+      function safeGet(k) {
+        try { return localStorage.getItem(k); } catch (e) { return null; }
+      }
+      function safeSet(k, v) {
+        try { localStorage.setItem(k, v); } catch (e) {}
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      // Safe SVG sanitizer using DOMParser
+      function sanitizeSvg(rawSvg) {
+        const fallback = '<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="180" fill="#18191e"/><text x="160" y="94" text-anchor="middle" fill="#6c7280" font-size="11" font-family="sans-serif">Invalid SVG</text></svg>';
+        if (!rawSvg || typeof rawSvg !== "string") return fallback;
+        try {
+          const parser = new DOMParser();
+          const doc = parser.parseFromString(rawSvg.trim(), "image/svg+xml");
+          const svg = doc.querySelector("svg");
+          if (!svg || doc.querySelector("parsererror")) return fallback;
+
+          const forbidden = ["script", "foreignobject", "iframe", "object", "embed", "style", "link", "meta"];
+          forbidden.forEach(tag => {
+            doc.querySelectorAll(tag).forEach(el => el.remove());
+          });
+
+          const all = [svg, ...svg.querySelectorAll("*")];
+          all.forEach(el => {
+            Array.from(el.attributes || []).forEach(attr => {
+              const name = attr.name.toLowerCase();
+              const val = String(attr.value || "").trim().toLowerCase();
+              if (name.startsWith("on")) {
+                el.removeAttribute(attr.name);
+              } else if ((name === "href" || name === "xlink:href" || name === "src") &&
+                         (val.startsWith("javascript:") || val.startsWith("data:text/html") || val.startsWith("http:") || val.startsWith("https:"))) {
+                el.removeAttribute(attr.name);
+              }
+            });
+          });
+
+          if (!svg.getAttribute("viewBox")) {
+            svg.setAttribute("viewBox", "0 0 320 180");
+          }
+          svg.removeAttribute("width");
+          svg.removeAttribute("height");
+          return new XMLSerializer().serializeToString(svg);
+        } catch (e) {
+          return fallback;
+        }
+      }
+
+      function updateMetaLine() {
+        const count = state.panels.length || state.panelCount;
+        const estSec = Math.round(count * 1.5);
+        const estFrames = Math.round(estSec * state.fps);
+        const metaEl = document.getElementById("metaLine");
+        if (metaEl) {
+          metaEl.textContent = `${count} panels · ~${estSec}s · ${estFrames.toLocaleString()} frames at ${state.fps} fps`;
+        }
+        const printTitle = document.getElementById("printTitle");
+        if (printTitle) {
+          printTitle.textContent = state.prompt || "Brick-Flick Storyboard";
+        }
+      }
+
+      function setStatus(text, kind) {
+        const el = document.getElementById("statusText");
+        if (!el) return;
+        el.textContent = text || "";
+        el.className = kind === "error" ? "status-error" : kind === "loading" ? "status-loading" : "";
+      }
+
+      function saveDraft() {
+        safeSet(DRAFT_STORAGE, JSON.stringify({
+          prompt: state.prompt,
+          fps: state.fps,
+          panelCount: state.panelCount,
+          genre: state.genre,
+          panels: state.panels
+        }));
+      }
+
+      function renderLoading(count) {
+        const grid = document.getElementById("galleryGrid");
+        const items = [];
+        for (let i = 0; i < count; i++) {
+          const num = String(i + 1).padStart(2, "0");
+          items.push(`
+            <figure class="plate">
+              <div class="plate-frame loading"></div>
+              <figcaption class="plate-caption">
+                <span class="shot-num">${num}</span>
+                <span class="caption-dash">—</span>
+                <span class="caption-text" style="color:var(--text-muted)">Composing shot…</span>
+              </figcaption>
+            </figure>
+          `);
+        }
+        grid.innerHTML = items.join("");
+      }
+
+      function renderGallery() {
+        const grid = document.getElementById("galleryGrid");
+        if (!state.panels || state.panels.length === 0) return;
+        grid.innerHTML = state.panels.map((p, idx) => {
+          const num = String(p.number || idx + 1).padStart(2, "0");
+          const safeSvg = sanitizeSvg(p.svg);
+          return `
+            <figure class="plate" data-idx="${idx}">
+              <div class="plate-frame">${safeSvg}</div>
+              <figcaption class="plate-caption">
+                <span class="shot-num">${num}</span>
+                <span class="caption-dash">—</span>
+                <span class="caption-text" contenteditable="true" spellcheck="false" data-idx="${idx}" aria-label="Shot ${num} caption">${escapeHtml(p.caption)}</span>
+              </figcaption>
+            </figure>
+          `;
+        }).join("");
+        updateMetaLine();
+      }
+
+      async function generateStoryboard() {
+        const promptInput = document.getElementById("promptInput");
+        const prompt = (promptInput.value || "").trim();
+        if (!prompt) {
+          setStatus("Enter a one-line story prompt first.", "error");
+          promptInput.focus();
+          return;
+        }
+        if (state.busy) return;
+
+        state.prompt = prompt;
+        state.fps = Number(document.getElementById("fpsSelect").value) || 12;
+        state.panelCount = Math.max(8, Math.min(15, Number(document.getElementById("panelCountSelect").value) || 12));
+        const selectedGenre = document.getElementById("genreSelect").value;
+        state.genre = ALLOWED_GENRES.includes(selectedGenre) ? selectedGenre : "none";
+
+        state.busy = true;
+        document.getElementById("generateBtn").disabled = true;
+        setStatus(`Generating ${state.panelCount} panels…`, "loading");
+        renderLoading(state.panelCount);
+
+        try {
+          const res = await fetch("/api/storyboard", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              prompt: state.prompt,
+              fps: state.fps,
+              panels: state.panelCount,
+              genre: state.genre
+            })
+          });
+
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(data.error || `Request failed (${res.status})`);
+          }
+
+          const list = Array.isArray(data.panels) ? data.panels : null;
+          if (!list || list.length === 0) {
+            throw new Error("Server returned no storyboard panels.");
+          }
+
+          state.panels = list.slice(0, state.panelCount).map((item, i) => ({
+            number: Number(item && item.number) || (i + 1),
+            caption: String((item && item.caption) || `Shot ${i + 1}`),
+            svg: String((item && item.svg) || "")
+          }));
+
+          renderGallery();
+          saveDraft();
+          setStatus("", "");
+        } catch (err) {
+          setStatus(err && err.message ? err.message : "Generation failed.", "error");
+        } finally {
+          state.busy = false;
+          document.getElementById("generateBtn").disabled = false;
+        }
+      }
+
+      function init() {
+        try {
+          const rawDraft = safeGet(DRAFT_STORAGE);
+          if (rawDraft) {
+            const d = JSON.parse(rawDraft);
+            if (d && typeof d === "object") {
+              if (typeof d.prompt === "string") state.prompt = d.prompt;
+              if ([12, 15, 24].includes(Number(d.fps))) state.fps = Number(d.fps);
+              if (d.panelCount >= 8 && d.panelCount <= 15) state.panelCount = Number(d.panelCount);
+              if (ALLOWED_GENRES.includes(d.genre)) state.genre = d.genre;
+              if (Array.isArray(d.panels) && d.panels.length > 0) state.panels = d.panels;
+            }
+          }
+        } catch (e) {}
+
+        document.getElementById("promptInput").value = state.prompt;
+        document.getElementById("fpsSelect").value = String(state.fps);
+        document.getElementById("panelCountSelect").value = String(state.panelCount);
+        document.getElementById("genreSelect").value = state.genre;
+        updateMetaLine();
+        if (state.panels.length > 0) renderGallery();
+
+        document.getElementById("generateBtn").addEventListener("click", generateStoryboard);
+        document.getElementById("promptInput").addEventListener("keydown", (e) => {
+          if (e.key === "Enter") { e.preventDefault(); generateStoryboard(); }
+        });
+        document.getElementById("fpsSelect").addEventListener("change", (e) => {
+          state.fps = Number(e.target.value) || 12;
+          updateMetaLine();
+          saveDraft();
+        });
+        document.getElementById("panelCountSelect").addEventListener("change", (e) => {
+          state.panelCount = Math.max(8, Math.min(15, Number(e.target.value) || 12));
+          updateMetaLine();
+          saveDraft();
+        });
+        document.getElementById("genreSelect").addEventListener("change", (e) => {
+          state.genre = ALLOWED_GENRES.includes(e.target.value) ? e.target.value : "none";
+          saveDraft();
+        });
+        document.getElementById("printBtn").addEventListener("click", () => window.print());
+
+        document.getElementById("galleryGrid").addEventListener("input", (e) => {
+          const el = e.target;
+          if (!el.classList || !el.classList.contains("caption-text")) return;
+          const idx = Number(el.getAttribute("data-idx"));
+          if (!isNaN(idx) && state.panels[idx]) {
+            state.panels[idx].caption = el.textContent.replace(/\s+/g, " ").trim();
+            saveDraft();
+          }
+        });
+        document.getElementById("galleryGrid").addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && e.target.classList && e.target.classList.contains("caption-text")) {
+            e.preventDefault();
+            e.target.blur();
+          }
+        });
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
